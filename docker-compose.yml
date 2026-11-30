@@ -34,6 +34,7 @@ services:
     environment:
       MODE: ${MODE}
       DEBUG_ENABLED: ${DEBUG}
+      SECRET_KEY: ${SECRET_KEY}
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
