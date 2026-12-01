@@ -17,12 +17,16 @@ The store also allows clients to upload their own designs and to customize them 
   - [Table of Contents](#table-of-contents)
   - [Prerequisites](#prerequisites)
   - [Quickstart](#quickstart)
-  - [Quickstart with Docker](#quickstart-with-docker)
+    - [How-to-build-the-image](#how-to-build-the-image)
   - [Usage](#usage)
+    - [Configuration](#configuration)
+    - [Starting the Application](#starting-the-application)
+    - [Container Management](#container-management)
+    - [Volumes and Persistent Data](#volumes-and-persistent-data)
+    - [Customization](#customization)
     - [Settings](#settings)
     - [Models](#models)
     - [Brief Explanation of the Views](#brief-explanation-of-the-views)
-    - [Installation](#installation)
   - [Screenshots of the Django Backend Admin Panel](#screenshots-of-the-django-backend-admin-panel)
     - [Mobile View](#mobile-view)
     - [Desktop View](#desktop-view)
@@ -81,7 +85,111 @@ python src/manage.py collectstatic
 ```bash
 python src/manage.py runserver
 ```
-## Quickstart with Docker
+
+### How-to-build-the-image
+
+The Docker image for the Django backend can be built manually using the Dockerfile provided in the project root directory.
+
+1. Make sure Docker is installed and running.
+
+2. Open a terminal in the project root directory (the directory containing the Dockerfile).
+
+3. Build the backend image:
+```bash
+docker build -t tsa_backend_image:local .
+```
+
+The command uses the following options:
+
+- `docker build` builds a Docker image from the provided Dockerfile.
+
+- `-t tsa_backend_image:local` assigns the image the name `tsa_backend_image` and the tag `local`.
+
+- `.` specifies the current directory as the build context. Docker uses the files in this directory when building the image.
+
+Verify that the image was created successfully:
+```bash
+docker images
+```
+
+The newly created image should appear in the list under the name `tsa_backend_image` and the tag `local`.
+
+>[!NOTE]
+> The website can also be easily built and started using Docker Compose:
+>```
+>docker compose up -d --build
+>```
+
+## Usage
+
+The application consists of two Docker services:
+
+- **db:** PostgreSQL database used to store application data.
+- **backend:** Django application that provides the backend functionality and communicates with the PostgreSQL database.
+
+Both services run in a dedicated Docker bridge network (`tsa-network`), allowing them to communicate using their service names.
+
+### Configuration
+
+Before starting the application, create a `.env` file in the project root directory. This file contains the environment variables required by the database and backend services.
+
+Example `.env` file:
+
+```env
+# Application configuration
+MODE=production
+DEBUG=False
+SECRET_KEY=<YOUR_SECRET_KEY>
+ALLOWED_HOSTS=localhost,127.0.0.1,<DOMAIN>
+
+# PostgreSQL and Django configuration
+POSTGRES_DB=<YOUR_DATABASE_NAME>
+DB_NAME=<YOUR_DATABASE_NAME>
+POSTGRES_USER=<YOUR_DATABASE_USER>
+DB_USER=<YOUR_DATABASE_USER>
+POSTGRES_PASSWORD=<YOUR_DATABASE_PASSWORD>
+DB_PASSWORD=<YOUR_DATABASE_PASSWORD>
+
+# Django superuser configuration
+SUPERUSER_NAME=<YOUR_SUPERUSER_NAME>
+SUPERUSER_EMAIL=<YOUR_SUPERUSER_EMAIL>
+SUPERUSER_PASSWORD=<YOUR_SUPERUSER_PASSWORD>
+```
+
+The following table describes the available environment variables:
+
+| Variable | Description |
+|---|---|
+| `MODE` | Application execution mode |
+| `DEBUG` | Enables or disables Django debug mode |
+| `SECRET_KEY` | Django secret key used for cryptographic signing |
+| `ALLOWED_HOSTS` | Comma-separated list of allowed hostnames |
+| `POSTGRES_DB` | Name of the PostgreSQL database |
+| `POSTGRES_USER` | PostgreSQL database username |
+| `POSTGRES_PASSWORD` | PostgreSQL database password |
+| `SUPERUSER_NAME` | Username of the Django superuser |
+| `SUPERUSER_EMAIL` | Email address of the Django superuser |
+| `SUPERUSER_PASSWORD` | Password of the Django superuser |
+
+**Note:** The `POSTGRES_*` variables are passed to the backend container and mapped to the corresponding `DB_*` variables expected by Django. The database hostname is set to `db`, which corresponds to the PostgreSQL service name in Docker Compose.
+
+### Starting the Application
+
+To build the backend image and start both services, execute:
+
+```bash
+docker compose up -d --build
+```
+
+Docker Compose automatically:
+
+1. Builds the backend Docker image using the project's `Dockerfile`.
+2. Creates the PostgreSQL and backend containers.
+3. Creates the required Docker network and persistent volumes.
+4. Waits until PostgreSQL passes its health check before starting the backend.
+5. Starts both services in detached mode.
+
+The project can also run manually:
 
 1. Clone the repo:
 ```bash
@@ -93,8 +201,6 @@ cd truck-signs-api
 ```bash
 cp example.env .env
 ```
->[!NOTE]
-> Edit .env file before continue with the next step
 
 3. Create Docker network
 ```bash
@@ -142,25 +248,129 @@ docker run -d \
   -p 8020:8000 \
   tsa_backend_image:local
 ```
->[!NOTE]
-> The website can also be easily built and started using Docker Compose:
->```
->docker compose up -d --build
->```
 
-## Usage
+The backend is accessible at:
+
+```text
+http://localhost:8020
+```
+
+### Container Management
+
+The following commands can be used to manage the application:
+
+**View running containers:**
+
+```bash
+docker compose ps
+```
+
+**View application logs:**
+
+```bash
+docker compose logs -f
+```
+
+**View backend logs only:**
+
+```bash
+docker compose logs -f backend
+```
+
+**View database logs only:**
+
+```bash
+docker compose logs -f db
+```
+
+**Stop the application:**
+
+```bash
+docker compose stop
+```
+
+**Stop and remove the containers and network:**
+
+```bash
+docker compose down
+```
+
+The persistent volumes are retained when using `docker compose down`, so database contents and uploaded media files are preserved.
+
+### Volumes and Persistent Data
+
+The application uses three named Docker volumes to persist data independently of the container lifecycle.
+
+| Volume | Container Path | Purpose |
+|---|---|---|
+| `postgres_data` | `/var/lib/postgresql` | PostgreSQL database files |
+| `backend_static` | `/app/src/staticfiles` | Collected Django static files |
+| `backend_media` | `/app/src/media` | User-uploaded media files |
+
+Removing or recreating containers does not remove these volumes.
+
+To remove the containers, network, and all associated volumes, execute:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** This permanently deletes the persisted database contents and media files.
+
+### Customization
+
+The Docker Compose configuration can be modified to adapt the application to different environments.
+
+**Changing the exposed backend port**
+
+By default, the backend is accessible through port `8020` on the host. To use a different port, modify the port mapping in `docker-compose.yml`:
+
+```yaml
+ports:
+  - "8080:8000"
+```
+
+The application would then be accessible at `http://localhost:8080`.
+
+**Changing the PostgreSQL version**
+
+The PostgreSQL version can be changed by modifying the database image:
+
+```yaml
+image: postgres:<VERSION>-alpine
+```
+
+**Changing the database configuration**
+
+Database credentials and the database name can be changed through the corresponding variables in the `.env` file. The backend automatically receives these values through the `DB_*` environment variables.
+
+**Changing the allowed hosts**
+
+To allow access through additional hostnames or IP addresses, modify `ALLOWED_HOSTS` in the `.env` file:
+
+```env
+ALLOWED_HOSTS=localhost,127.0.0.1,<YOUR_DOMAIN>
+```
+
+After modifying the configuration, recreate the services to apply the changes:
+
+```bash
+docker compose up -d --build
+```
+
+**Rebuilding the backend image**
+
+If application source code or dependencies have changed, rebuild the backend image using:
+
+```bash
+docker compose up -d --build backend
+```
 
 ### Settings
 
 The `settings.py` folder inside the `src/tsa_app` folder contains the different settings configuration for the application.
 
-The `example.env` file in the project root contains an overview about configuration values that can be set for the app.
-
 ### Control Application Settings via Env-Variables
-
-You can provide all configuration via a `.env` file in the project root.
-Copy `example.env` to `.env`, fill in the required values (DB, SECRET_KEY, etc.), and keep this file out of version 
-control to avoid leaking secrets.
 
 **Database switch via MODE**
 - `MODE=prod` -> PostgreSQL, using `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` from `.env`.
@@ -180,65 +390,11 @@ Most of the views are CBV imported from _rest_framework.generics_, and they allo
 
 The behavior of some of the views had to be modified to address functionalities such as creation of order and payment, as in this case, for example, both functionalities are implemented in the same view, and so a _GenericAPIView_ was the view from which it inherits. Another example of this is the _UploadCustomerImage_ View that takes the vinyl template uploaded by the clients and creates a new product based on it.
 
-### Installation
-
-1. Clone the repo:
-    ```bash
-    git clone <INSERT URL>
-    cd truck-signs-api
-    ```
-1. Configure a virtual env
-    ```bash
-    python -m venv venv
-    venv\Scripts\activate
-    ```
-1. Configure the environment variables.
-    1. Copy the content of the `example.env` file that is on projects root level into a `.env` file:
-        ```bash
-        cp example.env .env
-        ```
-    2. The new `.env` file should contain all the environment variables necessary to run all the django app in all the environments. However, the only needed variables for the development environment to run are the following:
-        ```bash
-        SECRET_KEY
-        DB_NAME
-        DB_USER
-        DB_PASSWORD
-        DB_HOST
-        DB_PORT
-        EMAIL_HOST_USER
-        EMAIL_HOST_PASSWORD
-        ```
-    3. For the `postgres` database, the default configuration should be:
-        ```bash
-        DB_NAME=trucksigns_db
-        DB_USER=trucksigns_user
-        DB_PASSWORD=supertrucksignsuser!
-        DB_HOST=localhost
-        DB_PORT=5432
-        ```
-    4. The SECRET_KEY is the django secret key. To generate a new one see: [Stackoverflow Link](https://stackoverflow.com/questions/41298963/is-there-a-function-for-generating-settings-secret-key-in-django)
-
-    5. The `EMAIL_HOST_USER` and the `EMAIL_HOST_PASSWORD` are the credentials to send emails from the website when a client makes a purchase. This is currently disable, but the code to activate this can be found in views.py in the create order view as comments. Therefore, any valid email and password will work.
-1. Run the migrations:
-    ```bash
-    python src/manage.py makemigrations
-    python src/manage.py migrate
-    ```
-1. Collect static files:
-    ```bash
-    python src/manage.py collectstatic
-    ```
-1. Run the app:
-    ```bash
-    python src/manage.py runserver
-    ```
-1. (Optional step) To create a super user run:
+- *(Optional step) To create a super user run:*
     ```bash
     python src/manage.py createsuperuser
     ```
-1. (Optional step) Set up the database. [Django database setup example](https://www.digitalocean.com/community/tutorials/how-to-set-up-django-with-postgres-nginx-and-gunicorn-on-ubuntu-16-04).
-
-Congratulations =) !!! The App should be running in [localhost:8000](http://localhost:8000)
+- *(Optional step) Set up the database.* [Django database setup example](https://www.digitalocean.com/community/tutorials/how-to-set-up-django-with-postgres-nginx-and-gunicorn-on-ubuntu-16-04).
 
 > [!NOTE]
 > To create Truck vinyls with Truck logos in them, first create the __Category__ Truck Sign,
